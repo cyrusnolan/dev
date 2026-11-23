@@ -1,8 +1,8 @@
-CXX		:= g++
-CXXFLAGS	:= -std=c++20 -Wall -Wextra -Wpedantic -g -fsanitize=address,undefined
-BIN		:= build/nn
-SRCS		:= $(wildcard *.cpp)
-HDRS		:= $(wildcare *.hpp)
+CXX      := g++
+CXXFLAGS := -std=c++20 -Wall -Wextra -Wpedantic -g -fsanitize=address,undefined
+BIN      := build/nn
+SRCS     := $(wildcard *.cpp)
+HDRS     := $(wildcard *.hpp)
 
 .PHONY: all run clean debug
 
