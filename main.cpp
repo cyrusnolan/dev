@@ -1,76 +1,72 @@
-#include <vector>
 #include <stdexcept>
 #include <iostream>
+#include <cstddef>
+#include <format>
 
-struct Model {
-  double w{0.0};
-  double b{0.0};
+
+class Matrix {
+public:
+  Matrix(std::size_t rows, std::size_t cols) : rows_{rows}, cols_{cols}, data_{new double[rows * cols]()} {}
+  ~Matrix() { delete[] data_; }
+
+  std::size_t rows() const {
+    return rows_;
+  }
+
+  std::size_t cols() const {
+    return cols_;
+  }
+
+  double& at(std::size_t r, std::size_t c) {
+    return *at_impl(r, c);
+  }
+
+  double at(std::size_t r, std::size_t c) const {
+    return *at_impl(r, c);
+  }
+
+private:
+  std::size_t rows_;
+  std::size_t cols_;
+  double* data_;
+
+  double* at_impl(std::size_t r, std::size_t c) const { 
+    if (r >= rows_ || c >= cols_) {
+      throw std::out_of_range(std::format("Index ({}, {}) out of range for {}x{} matrix", r, c, rows_, cols_));
+    }
+    return data_ + (r*cols_ + c);
+  }
 };
 
-double predict(const Model& model, double x)
-{
-  return model.w*x + model.b;
+
+void print(const Matrix& m){
+  for (std::size_t r = 0; r < m.rows(); ++r) {
+    std::cout << "[";
+    for (std::size_t c = 0; c < m.cols(); ++c) {
+      std::cout << m.at(r, c) << " ";
+    }
+    std::cout << "]\n";
+  }
 }
 
-std::vector<double> error(const Model& model, const std::vector<double>& xs, const std::vector<double>& ys)
-{
-  if (xs.size() != ys.size())
-  {
-    throw std::invalid_argument("Arrays must have the same size");
-  }
-
-  size_t n = xs.size();
-  std::vector<double> error(n);
-  for (size_t i = 0; i < n; ++i)
-  {
-    error[i] = predict(model, xs[i]) - ys[i];
-  }
-
-  return error;
-}
-
-double loss(const Model& model, const std::vector<double>& xs, const std::vector<double>& ys)
-{
-  std::vector<double> e = error(model, xs, ys);
-  double e2_sum{0.0};
-  for (size_t i = 0; i < e.size(); ++i)
-  {
-    e2_sum += e[i] * e[i];
-  }
-  return e2_sum / e.size();
-}
-
-void update(Model& model, const std::vector<double>& xs, const std::vector<double>& ys, double rate)
-{
-  std::vector<double> e = error(model, xs, ys);
-  double e_sum{0.0};
-  double ex_sum{0.0};
-  for (size_t i = 0; i < e.size(); ++i)
-  {
-    e_sum += e[i];
-    ex_sum += e[i] * xs[i];
-  }
-
-  double dw = 2 * ex_sum / e.size();
-  double db = 2 * e_sum / e.size();
-
-  model.w -= rate * dw;
-  model.b -= rate * db;
-}
 
 int main()
 {
-  std::vector<double> xs{-2.0, -1.0, 0.0, 1.0, 2.0};
-  std::vector<double> ys{-7.0, -4.0, -1.0, 2.0, 5.0};
-  double lr = 0.1;
-  Model model;
-  for (size_t i = 0; i < 200; ++i)
-  {
-    if (i % 20 == 0)
-    {
-      std::cout << "Loss: " << loss(model, xs, ys) << "\n";
-    }
-    update(model, xs, ys, lr);
+  Matrix m(2, 3);
+  print(m);
+  try {
+    m.at(2, 0) = 1.0;
+  } catch (const std::out_of_range& e) {
+    std::cout << "caught: " << e.what() << '\n';
+  }
+
+  const Matrix& cm = m;
+  print(cm);
+  try{
+    double a = cm.at(0,3);
+    std::cout << a;
+  } catch (const std::out_of_range& e) {
+    std::cout << "caught: " << e.what() << '\n';
   }
 
   return 0;
