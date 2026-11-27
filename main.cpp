@@ -4,6 +4,9 @@
 #include <format>
 #include <utility>
 #include <vector>
+#include <ostream>
+#include <algorithm>
+#include <string>
 
 
 class Matrix {
@@ -19,6 +22,32 @@ public:
     rows_ = std::exchange(other.rows_, 0);
     cols_ = std::exchange(other.cols_, 0);
     data_ = std::exchange(other.data_, {});
+    return *this;
+  }
+
+  double& operator()(std::size_t row, std::size_t col) {
+    return data_[row*cols_ + col];
+  }
+
+  double operator()(std::size_t row, std::size_t col) const {
+    return data_[row*cols_ + col];
+  }
+
+  Matrix& operator+=(const Matrix& rhs) {
+    if (rows_ != rhs.rows_ || cols_ != rhs.cols_) {
+      throw std::invalid_argument(std::format("rhs shape ({}, {}) does not match lhs shape ({}, {})", rhs.rows_, rhs.cols_, rows_, cols_));
+    }
+    std::size_t n = rows_ * cols_;
+    for (std::size_t i = 0; i < n; ++i) {
+      data_[i] += rhs.data_[i];
+    }
+    return *this;
+  }
+
+  Matrix& operator*=(double s) {
+    for (std::size_t n = 0; n < rows_ * cols_; ++n) {
+      data_[n] *= s;
+    }
     return *this;
   }
 
@@ -52,35 +81,104 @@ private:
 };
 
 
-void print(const Matrix& m){
-  for (std::size_t r = 0; r < m.rows(); ++r) {
-    std::cout << "[";
-    for (std::size_t c = 0; c < m.cols(); ++c) {
-      std::cout << m.at(r, c) << " ";
-    }
-    std::cout << "]\n";
+Matrix operator+(Matrix lhs, const Matrix& rhs) {
+  lhs += rhs;
+  return lhs;
+}
+
+
+Matrix operator*(const Matrix& lhs, const Matrix& rhs) {
+  if (lhs.cols() != rhs.rows()) {
+    throw std::invalid_argument(std::format("lhs shape ({}, {}) is not compatible with rhs shape ({}, {}) for multiplication", lhs.rows(), lhs.cols(), rhs.rows(), rhs.cols()));
   }
+  Matrix result(lhs.rows(), rhs.cols());
+  // result(r,c) = sum over 0..k { lhs(r,k) * rhs(k,c) }
+  for (std::size_t r = 0; r < result.rows(); ++r) {
+    for (std::size_t c = 0; c < result.cols(); ++c) {
+      double sum = 0;
+      for (std::size_t k = 0; k < lhs.cols(); ++k) {
+        sum += lhs(r, k) * rhs(k, c);
+      }
+      result(r, c) = sum;
+    }
+  }
+
+  return result;
+}
+
+
+Matrix operator*(double s, Matrix m) {
+  m *= s;
+  return m;
+}
+
+
+Matrix operator*(Matrix m, double s) {
+  m *= s;
+  return m;
+}
+
+
+std::ostream& operator<<(std::ostream& os, const Matrix& m) {
+  if (m.rows() == 0 || m.cols() == 0) {
+    return os << "[]";
+  }
+
+  std::vector<std::string> cells;
+  cells.reserve(m.rows() * m.cols());
+  std::size_t width = 0;
+  for (std::size_t r = 0; r < m.rows(); ++r) {
+    for (std::size_t c = 0; c < m.cols(); ++c) {
+      cells.push_back(std::format("{:.6g}", m(r, c)));
+      width = std::max(width, cells.back().size());
+    }
+  }
+
+  os << "[";
+  for (std::size_t r = 0; r < m.rows(); ++r) {
+    if (r > 0) {
+      os << "\n ";
+    }
+    os << "[";
+    for (std::size_t c = 0; c < m.cols(); ++c) {
+      if (c > 0) {
+        os << " ";
+      }
+      os << std::format("{:>{}}", cells[r*m.cols() + c], width);
+    }
+    os << "]";
+  }
+  return os << "]";
 }
 
 
 int main()
 {
   Matrix a(2, 2);
-  Matrix b(3, 3);
-  a.at(0, 0) = 1;
-  b.at(2, 2) = 2;
-  Matrix c = a;
-  Matrix d = std::move(a); // Move constructor
-  b = c;
-  b = Matrix(1, 1); // Move assignment
+  a(0, 0) = 1;
+  a(0, 1) = 2;
+  a(1, 0) = 3;
+  a(1, 1) = 4;
+  std::cout << a << "\n\n";
 
-  std::cout << "a.rows(): " << a.rows() << "\n"; // 0
-  print(a); // prints nothing
-  a = std::move(a); // should work
+  Matrix b(2, 2);
+  b(0, 0) = 5;
+  b(0, 1) = 6;
+  b(1, 0) = 7;
+  b(1, 1) = 8;
+  std::cout << b << "\n\n";
 
-  print(b);
-  c = std::move(c);
-  print(c);
+  std::cout << a * b << "\n\n";
+  std::cout << b * a << "\n\n";
+  std::cout << a + a << "\n\n";
+  std::cout << 2 * a << "\n\n";
+  std::cout << a * 2 << "\n\n";
+
+  try {
+    std::cout << Matrix(2, 3) * Matrix(2, 3) << "\n\n";
+  } catch (const std::invalid_argument& e) {
+    std::cout << e.what() << "\n";
+  }
 
   return 0;
 }
