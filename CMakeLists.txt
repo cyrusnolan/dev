@@ -8,10 +8,9 @@ if(NN_SANITIZE)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
-add_library(matrix matrix.cpp)
-target_compile_features(matrix PUBLIC cxx_std_20)
-target_include_directories(matrix PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_options(matrix PRIVATE -Wall -Wextra -Wpedantic)
+add_library(matrix INTERFACE)
+target_compile_features(matrix INTERFACE cxx_std_20)
+target_include_directories(matrix INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_executable(nn main.cpp)
 target_link_libraries(nn PRIVATE matrix)
