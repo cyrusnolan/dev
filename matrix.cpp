@@ -6,6 +6,14 @@
 #include <algorithm>
 
 
+Matrix::Matrix(std::size_t rows, std::size_t cols, std::initializer_list<double> values) :
+  rows_{rows}, cols_{cols}, data_{values} {
+    if (data_.size() != rows_ * cols_) {
+      throw std::invalid_argument(std::format("Cannot initialize matrix of shape ({}, {}) from {} values", rows_, cols_, data_.size()));
+    }
+  }
+
+
 Matrix& Matrix::operator+=(const Matrix& rhs) {
   if (rows_ != rhs.rows_ || cols_ != rhs.cols_) {
     throw std::invalid_argument(std::format("rhs shape ({}, {}) does not match lhs shape ({}, {})", rhs.rows_, rhs.cols_, rows_, cols_));

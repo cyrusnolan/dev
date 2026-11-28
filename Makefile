@@ -1,29 +1,23 @@
-CXX      := g++
-CXXFLAGS := -std=c++20 -Wall -Wextra -Wpedantic -g -fsanitize=address,undefined
-BIN      := build/nn
-SRCS     := $(wildcard *.cpp)
-OBJS     := $(SRCS:%.cpp=build/%.o)
-DEPFLAGS := -MMD -MP
+BUILD_DIR := build
+BIN       := $(BUILD_DIR)/nn
 
-.PHONY: all run clean debug
+.PHONY: all run clean debug test
 
-all: $(BIN)
+all: $(BUILD_DIR)/build.ninja
+	cmake --build $(BUILD_DIR)
 
-build/%.o: %.cpp
-	@mkdir -p $(@D)
-	$(CXX) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
+$(BUILD_DIR)/build.ninja:
+	cmake -S . -B $(BUILD_DIR) -G Ninja -DCMAKE_BUILD_TYPE=Debug
 
-$(BIN): $(OBJS)
-	$(CXX) $(CXXFLAGS) $^ -o $@
-
-run: $(BIN)
+run: all
 	./$(BIN)
 
-clean:
-	rm -rf build
-
-debug: $(BIN)
+debug: all
 	ASAN_OPTIONS=detect_leaks=0 gdb $(BIN)
 
--include $(OBJS:.o=.d)
+clean:
+	rm -rf $(BUILD_DIR)
+
+test: all
+	ctest --test-dir $(BUILD_DIR) --output-on-failure
 

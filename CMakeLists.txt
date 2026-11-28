@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.28)
+project(nn LANGUAGES CXX)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+option(NN_SANITIZE "Build with AddressSanitizer and UBSan" ON)
+if(NN_SANITIZE)
+  add_compile_options(-fsanitize=address,undefined)
+  add_link_options(-fsanitize=address,undefined)
+endif()
+
+add_library(matrix matrix.cpp)
+target_compile_features(matrix PUBLIC cxx_std_20)
+target_include_directories(matrix PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_options(matrix PRIVATE -Wall -Wextra -Wpedantic)
+
+add_executable(nn main.cpp)
+target_link_libraries(nn PRIVATE matrix)
+target_compile_options(nn PRIVATE -Wall -Wextra -Wpedantic)
+
+include(FetchContent)
+FetchContent_Declare(
+  googletest
+  URL https://github.com/google/googletest/archive/refs/tags/v1.18.0.tar.gz
+  URL_HASH SHA256=6e3191c1455468b3fc35a417fb565c1c5071aee1b7e7f85e30cf48a98d37d8b5
+)
+FetchContent_MakeAvailable(googletest)
+
+enable_testing()
+add_executable(matrix_test tests/matrix_test.cpp)
+target_link_libraries(matrix_test PRIVATE matrix GTest::gtest_main)
+target_compile_options(matrix_test PRIVATE -Wall -Wextra -Wpedantic)
+
+include(GoogleTest)
+gtest_discover_tests(matrix_test)
+

@@ -3,11 +3,13 @@
 #include <vector>
 #include <utility>
 #include <iosfwd>
+#include <initializer_list>
 
 
 class Matrix {
 public:
   Matrix(std::size_t rows, std::size_t cols) : rows_{rows}, cols_{cols}, data_(rows * cols) {}
+  Matrix(std::size_t rows, std::size_t cols, std::initializer_list<double> values);
   ~Matrix() = default;
   Matrix(const Matrix&) = default;
   Matrix& operator=(const Matrix&) = default;
@@ -18,6 +20,8 @@ public:
     data_ = std::exchange(other.data_, {});
     return *this;
   }
+
+  bool operator==(const Matrix&) const = default;
 
   double& operator()(std::size_t row, std::size_t col) {
     return data_[row*cols_ + col];
