@@ -12,6 +12,11 @@ add_library(matrix INTERFACE)
 target_compile_features(matrix INTERFACE cxx_std_20)
 target_include_directories(matrix INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 
+add_library(autograd value.cpp)
+target_compile_features(autograd PUBLIC cxx_std_20)
+target_include_directories(autograd PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_options(autograd PRIVATE -Wall -Wextra -Wpedantic)
+
 add_executable(nn main.cpp)
 target_link_libraries(nn PRIVATE matrix)
 target_compile_options(nn PRIVATE -Wall -Wextra -Wpedantic)
@@ -25,10 +30,16 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(googletest)
 
 enable_testing()
+
 add_executable(matrix_test tests/matrix_test.cpp)
 target_link_libraries(matrix_test PRIVATE matrix GTest::gtest_main)
 target_compile_options(matrix_test PRIVATE -Wall -Wextra -Wpedantic)
 
+add_executable(value_test tests/value_test.cpp)
+target_link_libraries(value_test PRIVATE autograd GTest::gtest_main)
+target_compile_options(value_test PRIVATE -Wall -Wextra -Wpedantic)
+
 include(GoogleTest)
 gtest_discover_tests(matrix_test)
+gtest_discover_tests(value_test)
 
