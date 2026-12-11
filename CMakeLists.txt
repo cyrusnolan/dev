@@ -21,6 +21,10 @@ add_executable(nn main.cpp)
 target_link_libraries(nn PRIVATE matrix)
 target_compile_options(nn PRIVATE -Wall -Wextra -Wpedantic $<$<CONFIG:Release>:-march=native>)
 
+add_executable(bench bench.cpp)
+target_link_libraries(bench PRIVATE matrix)
+target_compile_options(bench PRIVATE -Wall -Wextra -Wpedantic $<$<CONFIG:Release>:-march=native>)
+
 include(FetchContent)
 FetchContent_Declare(
   googletest

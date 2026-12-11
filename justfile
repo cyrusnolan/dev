@@ -8,6 +8,9 @@ test preset="debug": (build preset)
 run preset="debug": (build preset)
   ./build/{{preset}}/nn
 
+bench: (build "release")
+  ./build/release/bench
+
 debug: (build "debug")
   ASAN_OPTIONS=detect_leaks=0 gdb ./build/debug/nn
 
