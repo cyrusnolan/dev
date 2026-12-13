@@ -12,6 +12,10 @@ add_library(matrix INTERFACE)
 target_compile_features(matrix INTERFACE cxx_std_20)
 target_include_directories(matrix INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 
+add_library(arena INTERFACE)
+target_compile_features(arena INTERFACE cxx_std_20)
+target_include_directories(arena INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
+
 add_library(autograd value.cpp)
 target_compile_features(autograd PUBLIC cxx_std_20)
 target_include_directories(autograd PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -43,7 +47,12 @@ add_executable(value_test tests/value_test.cpp)
 target_link_libraries(value_test PRIVATE autograd GTest::gtest_main)
 target_compile_options(value_test PRIVATE -Wall -Wextra -Wpedantic $<$<CONFIG:Release>:-march=native>)
 
+add_executable(arena_test tests/arena_test.cpp)
+target_link_libraries(arena_test PRIVATE arena GTest::gtest_main)
+target_compile_options(arena_test PRIVATE -Wall -Wextra -Wpedantic $<$<CONFIG:Release>:-march=native>)
+
 include(GoogleTest)
 gtest_discover_tests(matrix_test)
 gtest_discover_tests(value_test)
+gtest_discover_tests(arena_test)
 
