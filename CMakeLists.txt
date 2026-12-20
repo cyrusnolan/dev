@@ -16,6 +16,11 @@ add_library(arena INTERFACE)
 target_compile_features(arena INTERFACE cxx_std_20)
 target_include_directories(arena INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 
+add_library(tensor INTERFACE)
+target_compile_features(tensor INTERFACE cxx_std_20)
+target_link_libraries(tensor INTERFACE arena)
+target_include_directories(tensor INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
+
 add_library(autograd value.cpp)
 target_compile_features(autograd PUBLIC cxx_std_20)
 target_include_directories(autograd PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -51,8 +56,13 @@ add_executable(arena_test tests/arena_test.cpp)
 target_link_libraries(arena_test PRIVATE arena GTest::gtest_main)
 target_compile_options(arena_test PRIVATE -Wall -Wextra -Wpedantic $<$<CONFIG:Release>:-march=native>)
 
+add_executable(tensor_test tests/tensor_test.cpp)
+target_link_libraries(tensor_test PRIVATE tensor GTest::gtest_main)
+target_compile_options(tensor_test PRIVATE -Wall -Wextra -Wpedantic $<$<CONFIG:Release>:-march=native>) 
+
 include(GoogleTest)
 gtest_discover_tests(matrix_test)
 gtest_discover_tests(value_test)
 gtest_discover_tests(arena_test)
+gtest_discover_tests(tensor_test)
 
