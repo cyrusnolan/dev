@@ -1,5 +1,6 @@
 #pragma once
 #include "tensor.hpp"
+#include <cmath>
 
 
 template <typename T>
@@ -150,6 +151,156 @@ void bmm(const Tensor<T>& a, const Tensor<T>& b, Tensor<T>& out) {
               sum += a(i, j, r, k) * b(i, j, k, c);
             }
             out(i, j, r, c) = sum;
+          }
+        }
+      }
+    }
+  }
+}
+
+
+template <typename T>
+void softmax(const Tensor<T>& x, Tensor<T>& out) {
+  /*
+   * For an array z[D]:
+   *
+   *                       exp(z_i - max(z))
+   * softmax(z)_i = --------------------------------   for i = 1..D
+   *                 Σ_{j = 1..D} exp(z_j - max(z))
+   */
+  assert(x.is_contiguous());
+  assert(out.is_contiguous());
+  std::size_t N = out.ndim_;
+  assert(N == x.ndim_);
+  assert(N > 0);
+  for (std::size_t i = 0; i < N; ++i) {
+    assert(out.shape_[i] == x.shape_[i]);
+  }
+  std::size_t D = out.shape_[N - 1];
+  for (std::size_t r = 0; r < x.numel() / D; ++r) {
+    T row_max = x.data_[r * D];
+    for (std::size_t d = 1; d < D; ++d) {
+      if (x.data_[r*D + d] > row_max) {
+        row_max = x.data_[r*D + d];
+      }
+    }
+    T sum = static_cast<T>(0);
+    for (std::size_t d = 0; d < D; ++d) {
+      std::size_t i = r*D + d;
+      out.data_[i] = std::exp(x.data_[i] - row_max);
+      sum += out.data_[i];
+    }
+    for (std::size_t d = 0; d < D; ++d) {
+      out.data_[r*D + d] /= sum;
+    }
+  }
+}
+
+
+template <typename T>
+void layernorm(const Tensor<T>& x, const Tensor<T>& gain, const Tensor<T>& bias, T eps, Tensor<T>& out) {
+  /*
+   * For an array z[D]:
+   *                   z_i - mean(z) 
+   * layernorm(z)_i = --------------- * gain_i + bias_i   for i = 1..D
+   *                       σ(z)
+   */
+  assert(x.is_contiguous());
+  assert(gain.is_contiguous());
+  assert(bias.is_contiguous());
+  assert(out.is_contiguous());
+  std::size_t N = out.ndim_;
+  assert(N == x.ndim_);
+  assert(N > 0);
+  for (std::size_t i = 0; i < N; ++i) {
+    assert(out.shape_[i] == x.shape_[i]);
+  }
+  assert(gain.ndim_ == 1);
+  assert(gain.shape_[0] == out.shape_[N - 1]);
+  assert(bias.ndim_ == 1);
+  assert(bias.shape_[0] == out.shape_[N - 1]);
+  std::size_t D = out.shape_[N - 1];
+  for (std::size_t r = 0; r < x.numel() / D; ++r) {
+    T sum = 0;
+    for (std::size_t d = 0; d < D; ++d) {
+      sum += x.data_[r*D + d];
+    }
+    T mean = sum / D;
+    T sum_square_error = 0;
+    for (std::size_t d = 0; d < D; ++d) {
+      T error = x.data_[r*D + d] - mean;
+      sum_square_error += error * error;
+    }
+    T sigma = std::sqrt(sum_square_error/D + eps);
+    for (std::size_t d = 0; d < D; ++d) {
+      std::size_t i = r*D + d;
+      out.data_[i] = (x.data_[i] - mean)/sigma*gain.data_[d] + bias.data_[d];
+    }
+  }
+}
+
+
+template <typename T>
+T cross_entropy(const Tensor<T>& logits, const Tensor<int32_t>& targets) {
+  assert(logits.ndim_ == 2);
+  assert(targets.ndim_ == 1);
+  std::size_t R = logits.shape_[0];
+  std::size_t C = logits.shape_[1];
+  assert(R > 0 && C > 0);
+  assert(targets.shape_[0] == R);
+  T loss = 0;
+  for (std::size_t r = 0; r < R; ++r) {
+    T max = logits(r, 0);
+    for (std::size_t c = 1; c < C; ++c) {
+      if (logits(r, c) > max) {
+        max = logits(r, c);
+      }
+    }
+    T sum = 0;
+    for (std::size_t c = 0; c < C; ++c) {
+      sum += std::exp(logits(r, c) - max);
+    }
+    loss += std::log(sum) - (logits(r, targets(r)) - max);
+  }
+  loss /= R;
+  return loss;
+}
+
+
+template <typename T>
+void copy(const Tensor<T>& x, Tensor<T>& out) {
+  assert(out.is_contiguous());
+  std::size_t N = x.ndim_;
+  assert(N == out.ndim_);
+  assert(N > 0 && N <= 4);
+  for (std::size_t i = 0; i < N; ++i) {
+    assert(x.shape_[i] == out.shape_[i]);
+  }
+  std::size_t counter = 0;
+  if (N == 1) {
+    for (std::size_t i = 0; i < out.shape_[0]; ++i) {
+      out.data_[counter++] = x(i);
+    } 
+  } else if (N == 2) {
+    for (std::size_t i = 0; i < out.shape_[0]; ++i) {
+      for (std::size_t j = 0; j < out.shape_[1]; ++j) {
+        out.data_[counter++] = x(i, j); 
+      }
+    }
+  } else if (N == 3) {
+    for (std::size_t i = 0; i < out.shape_[0]; ++i) {
+      for (std::size_t j = 0; j < out.shape_[1]; ++j) {
+        for (std::size_t k = 0; k < out.shape_[2]; ++k) {
+          out.data_[counter++] = x(i, j, k);
+        }
+      }
+    }
+  } else {
+    for (std::size_t i = 0; i < out.shape_[0]; ++i) {
+      for (std::size_t j = 0; j < out.shape_[1]; ++j) {
+        for (std::size_t k = 0; k < out.shape_[2]; ++k) {
+          for (std::size_t l = 0; l < out.shape_[3]; ++l) {
+            out.data_[counter++] = x(i, j, k, l);
           }
         }
       }
