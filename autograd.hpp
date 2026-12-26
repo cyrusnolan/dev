@@ -7,7 +7,8 @@
 
 enum class Op {
   Add,
-  Mul
+  Mul,
+  Sum
 };
 
 
@@ -56,6 +57,13 @@ struct Tape {
     assert(entry_ != nullptr);
   }
 
+  void reset() {
+    arena_.reset();
+    entry_ = arena_.alloc<Entry<T>>(capacity_);
+    assert(entry_ != nullptr);
+    index_ = 0;
+  }
+
   Variable<T>* add(Variable<T>* a, Variable<T>* b) {
     Variable<T>* out = make_variable<T>(arena_, a->value.shape_, a->value.ndim_);
     ::add(a->value, b->value, out->value);
@@ -69,6 +77,14 @@ struct Tape {
     ::mul(a->value, b->value, out->value);
     assert(index_ < capacity_);
     entry_[index_++] = Entry<T>{Op::Mul, a, b, out};
+    return out;
+  }
+
+  Variable<T>* sum(Variable<T>* a) {
+    Variable<T>* out = make_variable<T>(arena_, {1});
+    ::sum(a->value, out->value);
+    assert(index_ < capacity_);
+    entry_[index_++] = Entry<T>{Op::Sum, a, nullptr, out};
     return out;
   }
 
@@ -90,6 +106,11 @@ struct Tape {
           for (std::size_t j = 0; j < a->value.numel(); ++j) {
             a->grad.data_[j] += out->grad.data_[j] * b->value.data_[j];
             b->grad.data_[j] += out->grad.data_[j] * a->value.data_[j];
+          }
+          break;
+        case Op::Sum:
+          for (std::size_t j = 0; j < a->value.numel(); ++j) {
+            a->grad.data_[j] += out->grad.data_[0];
           }
           break;
       }

@@ -308,3 +308,17 @@ void copy(const Tensor<T>& x, Tensor<T>& out) {
   }
 }
 
+
+template <typename T>
+void sum(const Tensor<T>& x, Tensor<T>& out) {
+  assert(x.is_contiguous());
+  assert(x.numel() > 0);
+  assert(out.ndim_ == 1);
+  assert(out.shape_[0] == 1);
+  T sum = 0;
+  for (std::size_t i = 0; i < x.numel(); ++i) {
+    sum += x.data_[i];
+  }
+  out.data_[0] = sum;
+}
+
