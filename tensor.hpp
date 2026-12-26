@@ -128,12 +128,12 @@ struct Tensor {
 
 
 template <typename T>
-Tensor<T> make_tensor(Arena& arena, std::initializer_list<std::size_t> dims) {
+Tensor<T> make_tensor(Arena& arena, const std::size_t* dims, std::size_t ndim) {
   Tensor<T> tensor;
-  tensor.ndim_ = dims.size();
+  tensor.ndim_ = ndim;
   assert(tensor.ndim_ > 0 && tensor.ndim_ <= 4);
   for (std::size_t i = 0; i < tensor.ndim_; ++i) {
-    tensor.shape_[i] = dims.begin()[i];
+    tensor.shape_[i] = dims[i];
     assert(tensor.shape_[i] > 0);
   }
   tensor.stride_[tensor.ndim_ - 1] = 1;
@@ -145,13 +145,24 @@ Tensor<T> make_tensor(Arena& arena, std::initializer_list<std::size_t> dims) {
   return tensor;
 }
 
+template <typename T>
+Tensor<T> make_tensor(Arena& arena, std::initializer_list<std::size_t> dims) {
+  return make_tensor<T>(arena, dims.begin(), dims.size());
+}
+
 
 template <typename T>
-Tensor<T> zeros(Arena& arena, std::initializer_list<std::size_t> dims) {
-  Tensor<T> tensor = make_tensor<T>(arena, dims);
+Tensor<T> zeros(Arena& arena, const std::size_t* dims, std::size_t ndim) {
+  Tensor<T> tensor = make_tensor<T>(arena, dims, ndim);
   for (std::size_t i = 0; i < tensor.numel(); ++i) {
     tensor.data_[i] = static_cast<T>(0);
   }
   return tensor;
+}
+
+
+template <typename T>
+Tensor<T> zeros(Arena& arena, std::initializer_list<std::size_t> dims) {
+  return zeros<T>(arena, dims.begin(), dims.size());
 }
 
