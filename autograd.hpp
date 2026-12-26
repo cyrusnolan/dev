@@ -8,7 +8,8 @@
 enum class Op {
   Add,
   Mul,
-  Sum
+  Sum,
+  MatMul
 };
 
 
@@ -88,6 +89,16 @@ struct Tape {
     return out;
   }
 
+  Variable<T>* matmul(Variable<T>* a, Variable<T>* b) {
+    assert(a->value.ndim_ == 2);
+    assert(b->value.ndim_ == 2);
+    Variable<T>* out = make_variable<T>(arena_, {a->value.shape_[0], b->value.shape_[1]});
+    ::matmul(a->value, b->value, out->value);
+    assert(index_ < capacity_);
+    entry_[index_++] = Entry<T>{Op::MatMul, a, b, out};
+    return out;
+  }
+
   void backward(Variable<T>* loss) {
     assert(loss->value.numel() == 1);
     loss->grad.data_[0] = 1;
@@ -112,6 +123,10 @@ struct Tape {
           for (std::size_t j = 0; j < a->value.numel(); ++j) {
             a->grad.data_[j] += out->grad.data_[0];
           }
+          break;
+        case Op::MatMul:
+          matmul_add(out->grad, b->value.transpose(0, 1), a->grad);
+          matmul_add(a->value.transpose(0, 1), out->grad, b->grad);
           break;
       }
     }

@@ -105,6 +105,20 @@ TEST(OpsTest, MatMul) {
 }
 
 
+TEST(OpsTest, MatMulAdd) {
+  Arena arena(1024);
+  Tensor<float> a = make_tensor<float>(arena, {2, 3});
+  set_slice<float>(a(0, 0), {1, 2, 3, 4, 5, 6});
+  Tensor<float> b = make_tensor<float>(arena, {3, 1});
+  set_slice<float>(b(0, 0), {7, 8, 9});
+  Tensor<float> out = make_tensor<float>(arena, {2, 1});
+  set_slice<float>(out(0, 0), {10, 11});
+  matmul_add(a, b, out);
+  EXPECT_EQ(out(0, 0), 60);
+  EXPECT_EQ(out(1, 0), 133);
+}
+
+
 TEST(OpsTest, BatchMatMul3D) {
   Arena arena(1024);
   Tensor<float> a = make_tensor<float>(arena, {2, 3, 4});

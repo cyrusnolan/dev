@@ -1,10 +1,14 @@
-#include "matrix.hpp"
+#include "arena.hpp"
+#include "tensor.hpp"
+#include "ops.hpp"
 #include <algorithm>
 #include <chrono>
 #include <iostream>
 #include <string_view>
 #include <vector>
 #include <random>
+#include <concepts>
+#include <cstdio>
 
 
 template <typename T>
@@ -13,15 +17,14 @@ void do_not_optimize(const T& x) {
 }
 
 
-Matrix<float> random_matrix(std::size_t rows, std::size_t cols, std::mt19937& rng) {
-  std::uniform_real_distribution<float> dist(-1.0f, 1.0f);
-  Matrix<float> m(rows, cols);
-  for (std::size_t r = 0; r < rows; ++r) {
-    for (std::size_t c = 0; c < cols; ++c) {
-      m(r, c) = dist(rng);
-    }
+template <std::floating_point T>
+Tensor<T> random_tensor(Arena& arena, std::initializer_list<std::size_t> dims, std::mt19937& rng) {
+  std::uniform_real_distribution<T> dist(-1.0, 1.0);
+  Tensor<T> out = make_tensor<T>(arena, dims);
+  for (std::size_t i = 0; i < out.numel(); ++i) {
+    out.data_[i] = dist(rng);
   }
-  return m;
+  return out;
 }
 
 
@@ -49,32 +52,23 @@ void bench(std::string_view name, Fn&& fn, std::size_t warmup, std::size_t iters
 }
 
 
+void bench_matmul(std::size_t M, std::size_t K, std::size_t N, std::mt19937& rng) {
+  Arena arena((M*K + K*N + M*N) * sizeof(float) + 256);
+  Tensor<float> a = random_tensor<float>(arena, {M, K}, rng);
+  Tensor<float> b = random_tensor<float>(arena, {K, N}, rng);
+  Tensor<float> out = make_tensor<float>(arena, {M, N});
+  double flops = 2.0 * M * K * N;
+  char buffer[100];
+  snprintf(buffer, sizeof(buffer), "matmul (%zu,%zu) x (%zu,%zu)", M, K, K, N);
+  bench(buffer, [&a, &b, &out] { matmul(a, b, out); do_not_optimize(out); }, 10, 100, flops);
+}
+
+
 int main() {
   std::mt19937 rng(42);
-  {
-    Matrix<float> A = random_matrix(1, 64, rng);
-    Matrix<float> B = random_matrix(64, 64, rng);
-    double flops = 2 * 1.0 * 64.0 * 64.0;
-    bench("matmul (1,64) x (64,64)", [&A, &B] { auto C = A * B; do_not_optimize(C); }, 10, 100, flops);
-  }
-  {
-    Matrix<float> A = random_matrix(64, 64, rng);
-    Matrix<float> B = random_matrix(64, 64, rng);
-    double flops = 2.0 * 64.0 * 64.0 * 64.0;
-    bench("matmul (64,64) x (64,64)", [&A, &B] { auto C = A * B; do_not_optimize(C); }, 10, 100, flops);
-  }
-  {
-    Matrix<float> A = random_matrix(32, 32, rng);
-    Matrix<float> B = random_matrix(32, 32, rng);
-    double flops = 2.0 * 32.0 * 32.0 * 32.0;
-    bench("matmul (32,32) x (32,32)", [&A, &B] { auto C = A * B; do_not_optimize(C); }, 10, 100, flops);
-  }
-  {
-    Matrix<float> A = random_matrix(256, 256, rng);
-    Matrix<float> B = random_matrix(256, 256, rng);
-    double flops = 2.0 * 256.0 * 256.0 * 256.0;
-    bench("matmul (256,256) x (256,256)", [&A, &B] { auto C = A * B; do_not_optimize(C); }, 10, 100, flops);
-  }
-
+  bench_matmul(1, 64, 64, rng);
+  bench_matmul(64, 64, 64, rng);
+  bench_matmul(32, 32, 32, rng);
+  bench_matmul(256, 256, 256, rng);
   return 0;
 }

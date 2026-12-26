@@ -114,6 +114,29 @@ void matmul(const Tensor<T>& a, const Tensor<T>& b, Tensor<T>& out) {
 
 
 template <typename T>
+void matmul_add(const Tensor<T>& a, const Tensor<T>& b, Tensor<T>& out) {
+  assert(a.ndim_ == 2);
+  assert(b.ndim_ == 2);
+  assert(out.ndim_ == 2);
+  std::size_t R = out.shape_[0];
+  assert(R == a.shape_[0]);
+  std::size_t C = out.shape_[1];
+  assert(C == b.shape_[1]);
+  std::size_t K = a.shape_[1];
+  assert(K == b.shape_[0]);
+  for (std::size_t r = 0; r < R; ++r) {
+    for (std::size_t c = 0; c < C; ++c) {
+      T sum = 0;
+      for (std::size_t k = 0; k < K; ++k) {
+        sum += a(r, k) * b(k, c);
+      }
+      out(r, c) += sum;
+    }
+  }
+}
+
+
+template <typename T>
 void bmm(const Tensor<T>& a, const Tensor<T>& b, Tensor<T>& out) {
   std::size_t N = out.ndim_;
   assert(N == a.ndim_);

@@ -8,10 +8,6 @@ if(NN_SANITIZE)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
-add_library(matrix INTERFACE)
-target_compile_features(matrix INTERFACE cxx_std_20)
-target_include_directories(matrix INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
-
 add_library(arena INTERFACE)
 target_compile_features(arena INTERFACE cxx_std_20)
 target_include_directories(arena INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
@@ -31,17 +27,12 @@ target_compile_features(autograd INTERFACE cxx_std_20)
 target_link_libraries(autograd INTERFACE ops)
 target_include_directories(autograd INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 
-add_library(value value.cpp)
-target_compile_features(value PUBLIC cxx_std_20)
-target_include_directories(value PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_options(value PRIVATE -Wall -Wextra -Wpedantic $<$<CONFIG:Release>:-march=native>)
-
 add_executable(nn main.cpp)
-target_link_libraries(nn PRIVATE matrix)
+target_link_libraries(nn PRIVATE tensor)
 target_compile_options(nn PRIVATE -Wall -Wextra -Wpedantic $<$<CONFIG:Release>:-march=native>)
 
 add_executable(bench bench.cpp)
-target_link_libraries(bench PRIVATE matrix)
+target_link_libraries(bench PRIVATE ops)
 target_compile_options(bench PRIVATE -Wall -Wextra -Wpedantic $<$<CONFIG:Release>:-march=native>)
 
 include(FetchContent)
@@ -53,14 +44,6 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(googletest)
 
 enable_testing()
-
-add_executable(matrix_test tests/matrix_test.cpp)
-target_link_libraries(matrix_test PRIVATE matrix GTest::gtest_main)
-target_compile_options(matrix_test PRIVATE -Wall -Wextra -Wpedantic $<$<CONFIG:Release>:-march=native>)
-
-add_executable(value_test tests/value_test.cpp)
-target_link_libraries(value_test PRIVATE value GTest::gtest_main)
-target_compile_options(value_test PRIVATE -Wall -Wextra -Wpedantic $<$<CONFIG:Release>:-march=native>)
 
 add_executable(arena_test tests/arena_test.cpp)
 target_link_libraries(arena_test PRIVATE arena GTest::gtest_main)
@@ -79,8 +62,6 @@ target_link_libraries(autograd_test PRIVATE autograd GTest::gtest_main)
 target_compile_options(autograd_test PRIVATE -Wall -Wextra -Wpedantic $<$<CONFIG:Release>:-march=native>)
 
 include(GoogleTest)
-gtest_discover_tests(matrix_test)
-gtest_discover_tests(value_test)
 gtest_discover_tests(arena_test)
 gtest_discover_tests(tensor_test)
 gtest_discover_tests(ops_test)
