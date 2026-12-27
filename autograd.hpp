@@ -16,7 +16,8 @@ enum class Op {
   Scale,
   Copy,
   Softmax,
-  CrossEntropy
+  CrossEntropy,
+  Layernorm
 };
 
 
@@ -52,6 +53,7 @@ struct Entry {
   Variable<T>* out;
   T scalar = 1;
   const Tensor<int32_t>* targets = nullptr;
+  Variable<T>* c = nullptr;
 };
 
 
@@ -187,6 +189,14 @@ struct Tape {
     return out;
   }
 
+  Variable<T>* layernorm(Variable<T>* a, Variable<T>* gain, Variable<T>* bias, T eps) {
+    Variable<T>* out = make_variable<T>(arena_, a->value.shape_, a->value.ndim_);
+    ::layernorm(a->value, gain->value, bias->value, eps, out->value);
+    assert(index_ < capacity_);
+    entry_[index_++] = Entry<T>{Op::Layernorm, a, gain, out, eps, nullptr, bias};
+    return out;
+  }
+
   void backward(Variable<T>* loss) {
     assert(loss->value.numel() == 1);
     loss->grad.data_[0] = 1;
@@ -275,6 +285,40 @@ struct Tape {
               } else {
                 a->grad(r, c) += scale * p(r, c);
               }
+            }
+          }
+          break;
+        }
+        case Op::Layernorm: {
+          std::size_t D = a->grad.shape_[a->grad.ndim_ - 1];
+          for (std::size_t r = 0; r < a->value.numel() / D; ++r) {
+            T sum = 0;
+            for (std::size_t d = 0; d < D; ++d) {
+              sum += a->value.data_[r*D + d];
+            }
+            T mean = sum / D;
+            T sum_square_error = 0;
+            for (std::size_t d = 0; d < D; ++d) {
+              T error = a->value.data_[r*D + d] - mean;
+              sum_square_error += error * error;
+            }
+            T sigma = std::sqrt(sum_square_error/D + entry_[i].scalar);
+            T mean_h = 0;
+            T mean_hy = 0;
+            for (std::size_t d = 0; d < D; ++d) {
+              T y = (a->value.data_[r*D + d] - mean) / sigma;
+              T h = out->grad.data_[r*D + d] * b->value.data_[d];
+              b->grad.data_[d] += out->grad.data_[r*D + d] * y;
+              entry_[i].c->grad.data_[d] += out->grad.data_[r*D + d];
+              mean_h += h;
+              mean_hy += h * y;
+            }
+            mean_h /= D;
+            mean_hy /= D;
+            for (std::size_t d = 0; d < D; ++d) {
+              T y = (a->value.data_[r*D + d] - mean) / sigma;
+              T h = out->grad.data_[r*D + d] * b->value.data_[d];
+              a->grad.data_[r*D + d] += (h - mean_h - y*mean_hy) / sigma;
             }
           }
           break;

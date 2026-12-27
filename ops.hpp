@@ -322,10 +322,10 @@ T cross_entropy(const Tensor<T>& logits, const Tensor<int32_t>& targets) {
    *    S = Σ_{j=1..D} exp(z_j - max(z))
    *
    * Then:
+   *            
+   *    loss(z) = ln(S) - (z_t - max(z))   for t in {1..D}
    *
-   *                     ln(S) - z_t - max(z)
-   * cross_entropy(z) = ----------------------
-   *                              D
+   * cross_entropy evaluates the loss for each row, then returns the mean over all the rows.
    */
   assert(logits.ndim_ == 2);
   assert(targets.ndim_ == 1);

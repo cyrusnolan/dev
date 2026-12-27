@@ -158,6 +158,40 @@ TEST(AutogradTest, FPassSoftmax) {
 }
 
 
+TEST(AutogradTest, FPassCrossEntropy) {
+  Arena arena{1 << 12};
+  Tape<float> tape{arena, 2};
+  Variable<float>* a = make_variable<float>(arena, {2, 3});
+  set_slice<float>(a->value(0, 0), {1, 2, 4, -0.5, 0.2, 5});
+  Tensor<int32_t> targets = make_tensor<int32_t>(arena, {2});
+  set_slice<int32_t>(targets(0), {0, 1});
+  Variable<float>* out = tape.cross_entropy(a, &targets);
+  EXPECT_NEAR(out->value(0), 3.99104365, 1e-6);
+}
+
+
+TEST(AutogradTest, FPassLayernorm) {
+  float eps = 1e-6;
+  Arena arena{1 << 12};
+  Tape<float> tape{arena, 2};
+  Variable<float>* a = make_variable<float>(arena, {2, 4});
+  set_slice<float>(a->value(0, 0), {1, 2, 4, 8, 3, -1, 0.5, 2});
+  Variable<float>* gain = make_variable<float>(arena, {4});
+  set_slice<float>(gain->value(0), {1, 0.5, 0.8, 0.9});
+  Variable<float>* bias = make_variable<float>(arena, {4});
+  set_slice<float>(bias->value(0), {2, 2.5, 3, -1});
+  Variable<float>* out = tape.layernorm(a, gain, bias, eps);
+  EXPECT_NEAR(out->value(0, 0), 0.97424471, eps);
+  EXPECT_NEAR(out->value(0, 1), 2.17362332, eps);
+  EXPECT_NEAR(out->value(0, 2), 3.07460038, eps);
+  EXPECT_NEAR(out->value(0, 3), 0.42673236, eps);
+  EXPECT_NEAR(out->value(1, 0), 3.23717915, eps);
+  EXPECT_NEAR(out->value(1, 1), 1.79893182, eps);
+  EXPECT_NEAR(out->value(1, 2), 2.67008556, eps);
+  EXPECT_NEAR(out->value(1, 3), -0.48038476, eps);
+}
+
+
 TEST(AutogradTest, BPassReusedInput) {
   Arena arena(1 << 12);
   Tape<float> tape(arena, 2);
@@ -415,5 +449,25 @@ TEST(AutogradTest, BPassNumericalCrossEntropy) {
     return tape.scale(tape.cross_entropy(logits, &targets), 3);
   };
   check_grad(f, logits);
+}
+
+
+TEST(AutogradTest, BPassNumericalLayernorm) {
+  Arena arena{1 << 12};
+  Variable<double>* a = make_variable<double>(arena, {2, 4});
+  set_slice<double>(a->value(0, 0), {1, 2, 4, 8, 3, -1, 0.5, 2});
+  Variable<double>* gain = make_variable<double>(arena, {4});
+  set_slice<double>(gain->value(0), {0.3, 1, 1.1, 1.2});
+  Variable<double>* bias = make_variable<double>(arena, {4});
+  set_slice<double>(bias->value(0), {-0.2, 1, 2, 0.7});
+  Variable<double>* w = make_variable<double>(arena, {2, 4});
+  set_slice<double>(w->value(0, 0), {1, 2, 3, 4, 5, 6, 7, 8});
+  auto f = [&](Tape<double>& tape) {
+    return tape.sum(tape.mul(tape.layernorm(a, gain, bias, 1e-6), w));
+  };
+  check_grad(f, a);
+  check_grad(f, gain);
+  check_grad(f, bias);
+  check_grad(f, w);
 }
 
