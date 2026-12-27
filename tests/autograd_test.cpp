@@ -404,3 +404,16 @@ TEST(AutogradTest, BPassNumericalSoftmax) {
   check_grad(f, w);
 }
 
+
+TEST(AutogradTest, BPassNumericalCrossEntropy) {
+  Arena arena{1 << 12};
+  Variable<double>* logits = make_variable<double>(arena, {2, 3});
+  set_slice<double>(logits->value(0, 0), {1, 2, 3, 0.5, -1.0, 0.2});
+  Tensor<int32_t> targets = make_tensor<int32_t>(arena, {2});
+  set_slice<int32_t>(targets(0), {2, 0});
+  auto f = [&](Tape<double>& tape) {
+    return tape.scale(tape.cross_entropy(logits, &targets), 3);
+  };
+  check_grad(f, logits);
+}
+

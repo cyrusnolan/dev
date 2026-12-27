@@ -233,9 +233,13 @@ void softmax(const Tensor<T>& x, Tensor<T>& out) {
   /*
    * For an array z[D]:
    *
-   *                       exp(z_i - max(z))
-   * softmax(z)_i = --------------------------------   for i = 1..D
-   *                 Σ_{j = 1..D} exp(z_j - max(z))
+   *    S = Σ_{j = 1..D} exp(z_j - max(z))
+   *
+   * Then:
+   *
+   *                 exp(z_i - max(z))
+   * softmax(z)_i = -------------------   for i = 1..D
+   *                         S
    */
   assert(x.is_contiguous());
   assert(out.is_contiguous());
@@ -270,6 +274,7 @@ template <typename T>
 void layernorm(const Tensor<T>& x, const Tensor<T>& gain, const Tensor<T>& bias, T eps, Tensor<T>& out) {
   /*
    * For an array z[D]:
+   *
    *                   z_i - mean(z) 
    * layernorm(z)_i = --------------- * gain_i + bias_i   for i = 1..D
    *                       σ(z)
@@ -311,6 +316,17 @@ void layernorm(const Tensor<T>& x, const Tensor<T>& gain, const Tensor<T>& bias,
 
 template <typename T>
 T cross_entropy(const Tensor<T>& logits, const Tensor<int32_t>& targets) {
+  /*
+   * For an array z[D], define:
+   *
+   *    S = Σ_{j=1..D} exp(z_j - max(z))
+   *
+   * Then:
+   *
+   *                     ln(S) - z_t - max(z)
+   * cross_entropy(z) = ----------------------
+   *                              D
+   */
   assert(logits.ndim_ == 2);
   assert(targets.ndim_ == 1);
   std::size_t R = logits.shape_[0];

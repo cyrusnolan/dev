@@ -15,7 +15,8 @@ enum class Op {
   Bias,
   Scale,
   Copy,
-  Softmax
+  Softmax,
+  CrossEntropy
 };
 
 
@@ -50,6 +51,7 @@ struct Entry {
   Variable<T>* b;
   Variable<T>* out;
   T scalar = 1;
+  const Tensor<int32_t>* targets = nullptr;
 };
 
 
@@ -177,6 +179,14 @@ struct Tape {
     return out;
   }
 
+  Variable<T>* cross_entropy(Variable<T>* a, const Tensor<int32_t>* targets) {
+    Variable<T>* out = make_variable<T>(arena_, {1});
+    out->value(0) = ::cross_entropy(a->value, *targets);
+    assert(index_ < capacity_);
+    entry_[index_++] = Entry<T>{Op::CrossEntropy, a, nullptr, out, 1, targets};
+    return out;
+  }
+
   void backward(Variable<T>* loss) {
     assert(loss->value.numel() == 1);
     loss->grad.data_[0] = 1;
@@ -249,6 +259,22 @@ struct Tape {
             for (std::size_t d = 0; d < D; ++d) {
               std::size_t index = r*D + d;
               a->grad.data_[index] += out->value.data_[index] * (out->grad.data_[index] - dot);
+            }
+          }
+          break;
+        }
+        case Op::CrossEntropy: {
+          Tensor<T> p = make_tensor<T>(arena_, a->value.shape_, a->value.ndim_);
+          ::softmax(a->value, p);
+          T scale = out->grad(0) / a->value.shape_[0];
+          for (std::size_t r = 0; r < a->grad.shape_[0]; ++r) {
+            std::size_t target = (*entry_[i].targets)(r);
+            for (std::size_t c = 0; c < a->grad.shape_[1]; ++c) {
+              if (c == target) {
+                a->grad(r, c) += scale * (p(r, c) - 1);
+              } else {
+                a->grad(r, c) += scale * p(r, c);
+              }
             }
           }
           break;
