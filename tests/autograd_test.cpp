@@ -2,6 +2,7 @@
 #include "arena.hpp"
 #include "test_util.hpp"
 #include <gtest/gtest.h>
+#include <limits>
 
 
 template <typename F, typename T>
@@ -134,6 +135,26 @@ TEST(AutogradTest, FPassScale) {
   EXPECT_EQ(out->value(1, 0), 8);
   EXPECT_EQ(out->value(1, 1), 10);
   EXPECT_EQ(out->value(1, 2), 12);
+}
+
+
+TEST(AutogradTest, FPassSoftmax) {
+  const float eps = 1e-5;
+  const float inf = std::numeric_limits<float>::infinity();
+  Arena arena(1 << 12);
+  Tape<float> tape{arena, 2};
+  Variable<float>* a = make_variable<float>(arena, {3, 3});
+  set_slice<float>(a->value(0, 0), {1, 2, 3, 1000, 1001, 1002, 0, 0, -inf});
+  Variable<float>* out = tape.softmax(a);
+  EXPECT_NEAR(out->value(0, 0), 0.090030, eps);
+  EXPECT_NEAR(out->value(0, 1), 0.244728, eps);
+  EXPECT_NEAR(out->value(0, 2), 0.665240, eps);
+  EXPECT_NEAR(out->value(1, 0), 0.090030, eps);
+  EXPECT_NEAR(out->value(1, 1), 0.244728, eps);
+  EXPECT_NEAR(out->value(1, 2), 0.665240, eps);
+  EXPECT_NEAR(out->value(2, 0), 0.5, eps);
+  EXPECT_NEAR(out->value(2, 1), 0.5, eps);
+  EXPECT_EQ(out->value(2, 2), 0.0f);
 }
 
 
@@ -364,6 +385,20 @@ TEST(AutogradTest, BPassNumericalCopy4D) {
   }
   auto f = [&](Tape<double>& tape) {
     return tape.sum(tape.mul(tape.reshape(tape.copy(tape.transpose(a, 1, 2)), {2, 4, 6}), w));
+  };
+  check_grad(f, a);
+  check_grad(f, w);
+}
+
+
+TEST(AutogradTest, BPassNumericalSoftmax) {
+  Arena arena{1 << 12};
+  Variable<double>* a = make_variable<double>(arena, {2, 3});
+  set_slice<double>(a->value(0, 0), {-0.5, 0.3, 1.0, -1.0, 1.1, 0.2});
+  Variable<double>* w = make_variable<double>(arena, {2, 3});
+  set_slice<double>(w->value(0, 0), {1, 2, 3, 4, 5, 6});
+  auto f = [&](Tape<double>& tape) {
+    return tape.sum(tape.mul(tape.softmax(a), w));
   };
   check_grad(f, a);
   check_grad(f, w);

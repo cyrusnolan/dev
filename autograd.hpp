@@ -14,7 +14,8 @@ enum class Op {
   Relu,
   Bias,
   Scale,
-  Copy
+  Copy,
+  Softmax
 };
 
 
@@ -168,6 +169,14 @@ struct Tape {
     return out;
   }
 
+  Variable<T>* softmax(Variable<T>* a) {
+    Variable<T>* out = make_variable<T>(arena_, a->value.shape_, a->value.ndim_);
+    ::softmax(a->value, out->value);
+    assert(index_ < capacity_);
+    entry_[index_++] = Entry<T>{Op::Softmax, a, nullptr, out};
+    return out;
+  }
+
   void backward(Variable<T>* loss) {
     assert(loss->value.numel() == 1);
     loss->grad.data_[0] = 1;
@@ -229,6 +238,21 @@ struct Tape {
         case Op::Copy:
           copy_add(out->grad, a->grad);
           break;
+        case Op::Softmax: {
+          std::size_t D = a->value.shape_[a->value.ndim_ - 1];
+          for (std::size_t r = 0; r < a->value.numel() / D; ++r) {
+            T dot = 0;
+            for (std::size_t d = 0; d < D; ++d) {
+              std::size_t index = r*D + d;
+              dot += out->grad.data_[index] * out->value.data_[index];
+            }
+            for (std::size_t d = 0; d < D; ++d) {
+              std::size_t index = r*D + d;
+              a->grad.data_[index] += out->value.data_[index] * (out->grad.data_[index] - dot);
+            }
+          }
+          break;
+        }
       }
     }
   }
