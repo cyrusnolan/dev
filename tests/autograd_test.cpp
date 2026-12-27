@@ -31,7 +31,7 @@ void check_grad(F f, Variable<T>* variable, double dx = 1e-6, double rel_tol = 1
 
 
 TEST(AutogradTest, FPassAdd) {
-  Arena arena(1024);
+  Arena arena(1 << 12);
   Tape<float> tape(arena, 2);
   Variable<float>* a = make_variable<float>(arena, {2, 3});
   set_slice<float>(a->value(0, 0), {1, 2, 3, 4, 5, 6});
@@ -48,7 +48,7 @@ TEST(AutogradTest, FPassAdd) {
 
 
 TEST(AutogradTest, FPassMul) {
-  Arena arena(1024);
+  Arena arena(1 << 12);
   Tape<float> tape(arena, 2);
   Variable<float>* a = make_variable<float>(arena, {2, 3});
   set_slice<float>(a->value(0, 0), {1, 2, 3, 4, 5, 6});
@@ -65,7 +65,7 @@ TEST(AutogradTest, FPassMul) {
 
 
 TEST(AutogradTest, FPassSum) {
-  Arena arena(1024);
+  Arena arena(1 << 12);
   Tape<float> tape(arena, 2);
   Variable<float>* a = make_variable<float>(arena, {2, 3});
   set_slice<float>(a->value(0, 0), {1, 2, 3, 4, 5, 6});
@@ -76,7 +76,7 @@ TEST(AutogradTest, FPassSum) {
 
 
 TEST(AutogradTest, FPassMatMul) {
-  Arena arena(1024);
+  Arena arena(1 << 12);
   Tape<float> tape(arena, 2);
   Variable<float>* a = make_variable<float>(arena, {2, 3});
   set_slice<float>(a->value(0, 0), {1, 2, 3, 4, 5, 6});
@@ -90,8 +90,55 @@ TEST(AutogradTest, FPassMatMul) {
 }
 
 
+TEST(AutogradTest, FPassRelu) {
+  Arena arena(1 << 12);
+  Tape<float> tape{arena, 2};
+  Variable<float>* a = make_variable<float>(arena, {2, 3});
+  set_slice<float>(a->value(0, 0), {-1, -2, 3, 4, 5, -6});
+  Variable<float>* out = tape.relu(a);
+  EXPECT_EQ(out->value(0, 0), 0);
+  EXPECT_EQ(out->value(0, 1), 0);
+  EXPECT_EQ(out->value(0, 2), 3);
+  EXPECT_EQ(out->value(1, 0), 4);
+  EXPECT_EQ(out->value(1, 1), 5);
+  EXPECT_EQ(out->value(1, 2), 0);
+}
+
+
+TEST(AutogradTest, FPassBias) {
+  Arena arena(1 << 12);
+  Tape<float> tape{arena, 2};
+  Variable<float>* a = make_variable<float>(arena, {2, 3});
+  set_slice<float>(a->value(0, 0), {1, 2, 3, 4, 5, 6});
+  Variable<float>* bias = make_variable<float>(arena, {3});
+  set_slice<float>(bias->value(0), {7, 8, 9});
+  Variable<float>* out = tape.add_bias(a, bias);
+  EXPECT_EQ(out->value(0, 0), 8);
+  EXPECT_EQ(out->value(0, 1), 10);
+  EXPECT_EQ(out->value(0, 2), 12);
+  EXPECT_EQ(out->value(1, 0), 11);
+  EXPECT_EQ(out->value(1, 1), 13);
+  EXPECT_EQ(out->value(1, 2), 15);
+}
+
+
+TEST(AutogradTest, FPassScale) {
+  Arena arena{1 << 12};
+  Tape<float> tape{arena, 2};
+  Variable<float>* a = make_variable<float>(arena, {2, 3});
+  set_slice<float>(a->value(0, 0), {1, 2, 3, 4, 5, 6});
+  Variable<float>* out = tape.scale(a, 2);
+  EXPECT_EQ(out->value(0, 0), 2);
+  EXPECT_EQ(out->value(0, 1), 4);
+  EXPECT_EQ(out->value(0, 2), 6);
+  EXPECT_EQ(out->value(1, 0), 8);
+  EXPECT_EQ(out->value(1, 1), 10);
+  EXPECT_EQ(out->value(1, 2), 12);
+}
+
+
 TEST(AutogradTest, BPassReusedInput) {
-  Arena arena(4096);
+  Arena arena(1 << 12);
   Tape<float> tape(arena, 2);
   Variable<float>* a = make_variable<float>(arena, {1});
   a->value(0) = 2;
@@ -109,7 +156,7 @@ TEST(AutogradTest, BPassReusedInput) {
 
 
 TEST(AutogradTest, BPassSquare) {
-  Arena arena(4096);
+  Arena arena(1 << 12);
   Tape<float> tape(arena, 2);
   Variable<float>* a = make_variable<float>(arena, {1});
   a->value(0) = 3;
@@ -126,41 +173,8 @@ TEST(AutogradTest, BPassSquare) {
 }
 
 
-TEST(AutogradTest, BPassSumMul) {
-  Arena arena(4096);
-  Tape<float> tape(arena, 2);
-  Variable<float>* a = make_variable<float>(arena, {2, 3});
-  set_slice<float>(a->value(0, 0), {1, 2, 3, 4, 5, 6});
-  Variable<float>* b = make_variable<float>(arena, {2, 3});
-  set_slice<float>(b->value(0, 0), {7, 8, 9, 10, 11, 12});
-  Variable<float>* c = tape.mul(a, b);
-  Variable<float>* loss = tape.sum(c);
-  tape.backward(loss);
-  EXPECT_EQ(loss->value(0), 217);
-  EXPECT_EQ(loss->grad(0), 1);
-  EXPECT_EQ(a->grad(0, 0), 7);
-  EXPECT_EQ(a->grad(0, 1), 8);
-  EXPECT_EQ(a->grad(0, 2), 9);
-  EXPECT_EQ(a->grad(1, 0), 10);
-  EXPECT_EQ(a->grad(1, 1), 11);
-  EXPECT_EQ(a->grad(1, 2), 12);
-  EXPECT_EQ(b->grad(0, 0), 1);
-  EXPECT_EQ(b->grad(0, 1), 2);
-  EXPECT_EQ(b->grad(0, 2), 3);
-  EXPECT_EQ(b->grad(1, 0), 4);
-  EXPECT_EQ(b->grad(1, 1), 5);
-  EXPECT_EQ(b->grad(1, 2), 6);
-  EXPECT_EQ(c->grad(0, 0), 1);
-  EXPECT_EQ(c->grad(0, 1), 1);
-  EXPECT_EQ(c->grad(0, 2), 1);
-  EXPECT_EQ(c->grad(1, 0), 1);
-  EXPECT_EQ(c->grad(1, 1), 1);
-  EXPECT_EQ(c->grad(1, 2), 1);
-}
-
-
 TEST(AutogradTest, BPassNumericalSumMul) {
-  Arena arena(4096);
+  Arena arena(1 << 12);
   Variable<double>* a = make_variable<double>(arena, {2, 3});
   set_slice<double>(a->value(0, 0), {1, 2, 3, 4, 5, 6});
   Variable<double>* b = make_variable<double>(arena, {2, 3});
@@ -174,7 +188,7 @@ TEST(AutogradTest, BPassNumericalSumMul) {
 
 
 TEST(AutogradTest, BPassMatMul) {
-  Arena arena(4096);
+  Arena arena(1 << 12);
   Tape<float> tape(arena, 4);
   Variable<float>* a = make_variable<float>(arena, {1, 2});
   set_slice<float>(a->value(0, 0), {1, 2});
@@ -196,7 +210,7 @@ TEST(AutogradTest, BPassMatMul) {
 
 
 TEST(AutogradTest, BPassNumericalMatMul) {
-  Arena arena(1 << 16);
+  Arena arena(1 << 12);
   Variable<double>* a = make_variable<double>(arena, {2, 3});
   set_slice<double>(a->value(0, 0), {1, 2, 3, 4, 5, 6});
   Variable<double>* b = make_variable<double>(arena, {3, 4});
@@ -208,6 +222,150 @@ TEST(AutogradTest, BPassNumericalMatMul) {
   };
   check_grad(f, a);
   check_grad(f, b);
+  check_grad(f, w);
+}
+
+
+TEST(AutogradTest, BPassNumericalRelu) {
+  Arena arena{1 << 12};
+  Variable<double>* a = make_variable<double>(arena, {2, 3});
+  set_slice<double>(a->value(0, 0), {-1, 2, -3, 4, 5, -6});
+  Variable<double>* w = make_variable<double>(arena, {2, 3});
+  set_slice<double>(w->value(0, 0), {7, 8, 9, 10, 11, 12});
+  auto f = [&](Tape<double>& tape) {
+    return tape.sum(tape.mul(tape.relu(a), w));
+  };
+  check_grad(f, a);
+  check_grad(f, w);
+}
+
+
+TEST(AutogradTest, BPassNumericalBias) {
+  Arena arena{1 << 12};
+  Variable<double>* a = make_variable<double>(arena, {2, 3});
+  set_slice<double>(a->value(0, 0), {1, 2, 3, 4, 5, 6});
+  Variable<double>* bias = make_variable<double>(arena, {3});
+  set_slice<double>(bias->value(0), {7, 8, 9});
+  Variable<double>* w = make_variable<double>(arena, {2, 3});
+  set_slice<double>(w->value(0, 0), {10, 11, 12, 13, 14, 15});
+  auto f = [&](Tape<double>& tape) {
+    return tape.sum(tape.mul(tape.add_bias(a, bias), w));
+  };
+  check_grad(f, a);
+  check_grad(f, bias);
+  check_grad(f, w);
+}
+
+
+TEST(AutogradTest, BPassNumericalScale) {
+  Arena arena{1 << 12};
+  Variable<double>* a = make_variable<double>(arena, {2, 3});
+  set_slice<double>(a->value(0, 0), {1, 2, 3, 4, 5, 6});
+  Variable<double>* w = make_variable<double>(arena, {2, 3});
+  set_slice<double>(w->value(0, 0), {7, 8, 9, 10, 11, 12});
+  auto f = [&](Tape<double>& tape) {
+    return tape.sum(tape.mul(tape.scale(a, 2), w));
+  };
+  check_grad(f, a);
+  check_grad(f, w);
+}
+
+
+TEST(AutogradTest, BPassNumericalReshape) {
+  Arena arena{1 << 12};
+  Variable<double>* a = make_variable<double>(arena, {3, 2});
+  set_slice<double>(a->value(0, 0), {1, 2, 3, 4, 5, 6});
+  Variable<double>* w = make_variable<double>(arena, {2, 3});
+  set_slice<double>(w->value(0, 0), {7, 8, 9, 10, 11, 12});
+  auto f = [&](Tape<double>& tape) {
+    return tape.sum(tape.mul(tape.reshape(a, {2, 3}), w));
+  };
+  check_grad(f, a);
+  check_grad(f, w);
+}
+
+
+TEST(AutogradTest, BPassNumericalTranspose) {
+  Arena arena{1 << 12};
+  Variable<double>* a = make_variable<double>(arena, {2, 3});
+  set_slice<double>(a->value(0, 0), {1, 2, 3, 4, 5, 6});
+  Variable<double>* b = make_variable<double>(arena, {2, 4});
+  set_slice<double>(b->value(0, 0), {7, 8, 9, 10, 11, 12, 13, 14});
+  Variable<double>* w = make_variable<double>(arena, {3, 4});
+  set_slice<double>(w->value(0, 0), {15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26});
+  auto f = [&](Tape<double>& tape) {
+    return tape.sum(tape.mul(tape.matmul(tape.transpose(a, 0, 1), b), w));
+  };
+  check_grad(f, a);
+  check_grad(f, b);
+  check_grad(f, w);
+}
+
+
+TEST(AutogradTest, BPassNumericalBatchMatMul3D) {
+  Arena arena{1 << 12};
+  Variable<double>* a = make_variable<double>(arena, {2, 2, 3});
+  set_slice<double>(a->value(0, 0, 0), {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12});
+  Variable<double>* b = make_variable<double>(arena, {2, 3, 1});
+  set_slice<double>(b->value(0, 0, 0), {13, 14, 15, 16, 17, 18});
+  Variable<double>* w = make_variable<double>(arena, {2, 2, 1});
+  set_slice<double>(w->value(0, 0, 0), {19, 20, 21, 22});
+  auto f = [&](Tape<double>& tape) {
+    return tape.sum(tape.mul(tape.bmm(a, b), w));
+  };
+  check_grad(f, a);
+  check_grad(f, b);
+  check_grad(f, w);
+}
+
+
+TEST(AutogradTest, BPassNumericalBatchMatMul4D) {
+  Arena arena{1 << 12};
+  Variable<double>* a = make_variable<double>(arena, {2, 2, 3, 4});
+  Variable<double>* b = make_variable<double>(arena, {2, 2, 3, 4});
+  for (std::size_t i = 0; i < a->value.numel(); ++i) {
+    a->value.data_[i] = std::sin(i);
+    b->value.data_[i] = std::cos(i);
+  }
+  Variable<double>* w = make_variable<double>(arena, {2, 2, 3, 3});
+  for (std::size_t i = 0; i < w->value.numel(); ++i) {
+    w->value.data_[i] = i + 1;
+  }
+  auto f = [&](Tape<double>& tape) {
+    return tape.sum(tape.mul(tape.bmm(a, tape.transpose(b, 2, 3)), w));
+  };
+  check_grad(f, a);
+  check_grad(f, b);
+  check_grad(f, w);
+}
+
+
+TEST(AutogradTest, BPassNumericalCopy2D) {
+  Arena arena{1 << 12};
+  Variable<double>* a = make_variable<double>(arena, {3, 2});
+  set_slice<double>(a->value(0, 0), {1, 2, 3, 4, 5, 6});
+  Variable<double>* w = make_variable<double>(arena, {2, 3});
+  set_slice<double>(w->value(0, 0), {7, 8, 9, 10, 11, 12});
+  auto f = [&](Tape<double>& tape) {
+    return tape.sum(tape.mul(tape.copy(tape.transpose(a, 0, 1)), w));
+  };
+  check_grad(f, a);
+  check_grad(f, w);
+}
+
+
+TEST(AutogradTest, BPassNumericalCopy4D) {
+  Arena arena{1 << 12};
+  Variable<double>* a = make_variable<double>(arena, {2, 3, 4, 2});
+  Variable<double>* w = make_variable<double>(arena, {2, 4, 6});
+  for (std::size_t i = 0; i < a->value.numel(); ++i) {
+    a->value.data_[i] = std::sin(i);
+    w->value.data_[i] = i + 1;
+  }
+  auto f = [&](Tape<double>& tape) {
+    return tape.sum(tape.mul(tape.reshape(tape.copy(tape.transpose(a, 1, 2)), {2, 4, 6}), w));
+  };
+  check_grad(f, a);
   check_grad(f, w);
 }
 

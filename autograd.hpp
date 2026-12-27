@@ -9,7 +9,12 @@ enum class Op {
   Add,
   Mul,
   Sum,
-  MatMul
+  MatMul,
+  BatchMatMul,
+  Relu,
+  Bias,
+  Scale,
+  Copy
 };
 
 
@@ -43,6 +48,7 @@ struct Entry {
   Variable<T>* a;
   Variable<T>* b;
   Variable<T>* out;
+  T scalar = 1;
 };
 
 
@@ -99,6 +105,69 @@ struct Tape {
     return out;
   }
 
+  Variable<T>* relu(Variable<T>* a) {
+    Variable<T>* out = make_variable<T>(arena_, a->value.shape_, a->value.ndim_);
+    ::relu(a->value, out->value);
+    assert(index_ < capacity_);
+    entry_[index_++] = Entry<T>{Op::Relu, a, nullptr, out};
+    return out;
+  }
+
+  Variable<T>* add_bias(Variable<T>* a, Variable<T>* bias) {
+    Variable<T>* out = make_variable<T>(arena_, a->value.shape_, a->value.ndim_);
+    ::add_bias(a->value, bias->value, out->value);
+    assert(index_ < capacity_);
+    entry_[index_++] = Entry<T>{Op::Bias, a, bias, out};
+    return out;
+  }
+
+  Variable<T>* scale(Variable<T>* a, T scalar) {
+    Variable<T>* out = make_variable<T>(arena_, a->value.shape_, a->value.ndim_);
+    ::scale(a->value, scalar, out->value);
+    assert(index_ < capacity_);
+    entry_[index_++] = Entry<T>{Op::Scale, a, nullptr, out, scalar};
+    return out;
+  }
+
+  Variable<T>* reshape(Variable<T>* a, std::initializer_list<std::size_t> dims) {
+    Variable<T>* out = arena_.alloc<Variable<T>>(1);
+    assert(out != nullptr);
+    out->value = a->value.reshape(dims);
+    out->grad = a->grad.reshape(dims);
+    return out;
+  }
+
+  Variable<T>* transpose(Variable<T>* a, std::size_t dim_a, std::size_t dim_b) {
+    Variable<T>* out = arena_.alloc<Variable<T>>(1);
+    assert(out != nullptr);
+    out->value = a->value.transpose(dim_a, dim_b);
+    out->grad = a->grad.transpose(dim_a, dim_b);
+    return out;
+  }
+
+  Variable<T>* bmm(Variable<T>* a, Variable<T>* b) {
+    std::size_t N = a->value.ndim_;
+    assert(N > 0 && N <= 4);
+    std::size_t dims[4];
+    for (std::size_t i = 0; i < N; ++i) {
+      dims[i] = a->value.shape_[i];
+    }
+    dims[N - 1] = b->value.shape_[N - 1];
+    Variable<T>* out = make_variable<T>(arena_, dims, N);
+    ::bmm(a->value, b->value, out->value);
+    assert(index_ < capacity_);
+    entry_[index_++] = Entry<T>{Op::BatchMatMul, a, b, out};
+    return out;
+  }
+
+  Variable<T>* copy(Variable<T>* a) {
+    Variable<T>* out = make_variable<T>(arena_, a->value.shape_, a->value.ndim_);
+    ::copy(a->value, out->value);
+    assert(index_ < capacity_);
+    entry_[index_++] = Entry<T>{Op::Copy, a, nullptr, out};
+    return out;
+  }
+
   void backward(Variable<T>* loss) {
     assert(loss->value.numel() == 1);
     loss->grad.data_[0] = 1;
@@ -127,6 +196,38 @@ struct Tape {
         case Op::MatMul:
           matmul_add(out->grad, b->value.transpose(0, 1), a->grad);
           matmul_add(a->value.transpose(0, 1), out->grad, b->grad);
+          break;
+        case Op::BatchMatMul: {
+          std::size_t N = a->value.ndim_;
+          bmm_add(out->grad, b->value.transpose(N - 2, N - 1), a->grad);
+          bmm_add(a->value.transpose(N - 2, N - 1), out->grad, b->grad);
+          break;
+        }
+        case Op::Relu:
+          for (std::size_t j = 0; j < a->value.numel(); ++j) {
+            if (a->value.data_[j] > 0) {
+              a->grad.data_[j] += out->grad.data_[j];
+            }
+          }
+          break;
+        case Op::Bias: {
+          std::size_t D = b->grad.shape_[0];
+          for (std::size_t r = 0; r < a->grad.numel() / D; ++r) {
+            for (std::size_t d = 0; d < D; ++d) {
+              T out_grad = out->grad.data_[r*D + d];
+              a->grad.data_[r*D + d] += out_grad;
+              b->grad.data_[d] += out_grad;
+            }
+          }
+          break;
+        }
+        case Op::Scale:
+          for (std::size_t j = 0; j < a->grad.numel(); ++j) {
+            a->grad.data_[j] += out->grad.data_[j] * entry_[i].scalar;
+          }
+          break;
+        case Op::Copy:
+          copy_add(out->grad, a->grad);
           break;
       }
     }

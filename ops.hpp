@@ -183,6 +183,52 @@ void bmm(const Tensor<T>& a, const Tensor<T>& b, Tensor<T>& out) {
 
 
 template <typename T>
+void bmm_add(const Tensor<T>& a, const Tensor<T>& b, Tensor<T>& out) {
+  std::size_t N = out.ndim_;
+  assert(N == a.ndim_);
+  assert(N == b.ndim_);
+  assert(N == 3 || N == 4);
+  for (std::size_t i = 0; i < N - 2; ++i) {
+    assert(out.shape_[i] == a.shape_[i]);
+    assert(out.shape_[i] == b.shape_[i]);
+  }
+  std::size_t R = out.shape_[N - 2];
+  assert(R == a.shape_[N - 2]);
+  std::size_t C = out.shape_[N - 1];
+  assert(C == b.shape_[N - 1]);
+  std::size_t K = a.shape_[N - 1];
+  assert(K == b.shape_[N - 2]);
+  if (N == 3) {
+    for (std::size_t i = 0; i < out.shape_[0]; ++i) {
+      for (std::size_t r = 0; r < R; ++r) {
+        for (std::size_t c = 0; c < C; ++c) {
+          T sum = 0;
+          for (std::size_t k = 0; k < K; ++k) {
+            sum += a(i, r, k) * b(i, k, c);
+          }
+          out(i, r, c) += sum;
+        }
+      }
+    }
+  } else {
+    for (std::size_t i = 0; i < out.shape_[0]; ++i) {
+      for (std::size_t j = 0; j < out.shape_[1]; ++j) {
+        for (std::size_t r = 0; r < R; ++r) {
+          for (std::size_t c = 0; c < C; ++c) {
+            T sum = 0;
+            for (std::size_t k = 0; k < K; ++k) {
+              sum += a(i, j, r, k) * b(i, j, k, c);
+            }
+            out(i, j, r, c) += sum;
+          }
+        }
+      }
+    }
+  }
+}
+
+
+template <typename T>
 void softmax(const Tensor<T>& x, Tensor<T>& out) {
   /*
    * For an array z[D]:
@@ -292,29 +338,27 @@ T cross_entropy(const Tensor<T>& logits, const Tensor<int32_t>& targets) {
 
 template <typename T>
 void copy(const Tensor<T>& x, Tensor<T>& out) {
-  assert(out.is_contiguous());
   std::size_t N = x.ndim_;
   assert(N == out.ndim_);
   assert(N > 0 && N <= 4);
   for (std::size_t i = 0; i < N; ++i) {
     assert(x.shape_[i] == out.shape_[i]);
   }
-  std::size_t counter = 0;
   if (N == 1) {
     for (std::size_t i = 0; i < out.shape_[0]; ++i) {
-      out.data_[counter++] = x(i);
+      out(i) = x(i);
     } 
   } else if (N == 2) {
     for (std::size_t i = 0; i < out.shape_[0]; ++i) {
       for (std::size_t j = 0; j < out.shape_[1]; ++j) {
-        out.data_[counter++] = x(i, j); 
+        out(i, j) = x(i, j); 
       }
     }
   } else if (N == 3) {
     for (std::size_t i = 0; i < out.shape_[0]; ++i) {
       for (std::size_t j = 0; j < out.shape_[1]; ++j) {
         for (std::size_t k = 0; k < out.shape_[2]; ++k) {
-          out.data_[counter++] = x(i, j, k);
+          out(i, j, k) = x(i, j, k);
         }
       }
     }
@@ -323,7 +367,47 @@ void copy(const Tensor<T>& x, Tensor<T>& out) {
       for (std::size_t j = 0; j < out.shape_[1]; ++j) {
         for (std::size_t k = 0; k < out.shape_[2]; ++k) {
           for (std::size_t l = 0; l < out.shape_[3]; ++l) {
-            out.data_[counter++] = x(i, j, k, l);
+            out(i, j, k, l) = x(i, j, k, l);
+          }
+        }
+      }
+    }
+  }
+}
+
+
+template <typename T>
+void copy_add(const Tensor<T>& x, Tensor<T>& out) {
+  std::size_t N = x.ndim_;
+  assert(N == out.ndim_);
+  assert(N > 0 && N <= 4);
+  for (std::size_t i = 0; i < N; ++i) {
+    assert(x.shape_[i] == out.shape_[i]);
+  }
+  if (N == 1) {
+    for (std::size_t i = 0; i < out.shape_[0]; ++i) {
+      out(i) += x(i);
+    } 
+  } else if (N == 2) {
+    for (std::size_t i = 0; i < out.shape_[0]; ++i) {
+      for (std::size_t j = 0; j < out.shape_[1]; ++j) {
+        out(i, j) += x(i, j); 
+      }
+    }
+  } else if (N == 3) {
+    for (std::size_t i = 0; i < out.shape_[0]; ++i) {
+      for (std::size_t j = 0; j < out.shape_[1]; ++j) {
+        for (std::size_t k = 0; k < out.shape_[2]; ++k) {
+          out(i, j, k) += x(i, j, k);
+        }
+      }
+    }
+  } else {
+    for (std::size_t i = 0; i < out.shape_[0]; ++i) {
+      for (std::size_t j = 0; j < out.shape_[1]; ++j) {
+        for (std::size_t k = 0; k < out.shape_[2]; ++k) {
+          for (std::size_t l = 0; l < out.shape_[3]; ++l) {
+            out(i, j, k, l) += x(i, j, k, l);
           }
         }
       }

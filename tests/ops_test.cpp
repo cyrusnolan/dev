@@ -138,6 +138,27 @@ TEST(OpsTest, BatchMatMul3D) {
 }
 
 
+TEST(OpsTest, BatchMatMulAdd3D) {
+  Arena arena(1024);
+  Tensor<float> a = make_tensor<float>(arena, {2, 3, 4});
+  set_slice<float>(a(0, 0, 0), {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12});
+  set_slice<float>(a(1, 0, 0), {13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24});
+  Tensor<float> b = make_tensor<float>(arena, {2, 4, 1});
+  set_slice<float>(b(0, 0, 0), {1, 2, 3, 4});
+  set_slice<float>(b(1, 0, 0), {5, 6, 7, 8});
+  Tensor<float> out = make_tensor<float>(arena, {2, 3, 1});
+  set_slice<float>(out(0, 0, 0), {1, 2, 3});
+  set_slice<float>(out(1, 0, 0), {4, 5, 6});
+  bmm_add(a, b, out);
+  EXPECT_EQ(out(0, 0, 0), 31);
+  EXPECT_EQ(out(0, 1, 0), 72);
+  EXPECT_EQ(out(0, 2, 0), 113);
+  EXPECT_EQ(out(1, 0, 0), 386);
+  EXPECT_EQ(out(1, 1, 0), 491);
+  EXPECT_EQ(out(1, 2, 0), 596);
+}
+
+
 TEST(OpsTest, BatchMatMul4D) {
   Arena arena(1024);
   Tensor<float> a = make_tensor<float>(arena, {2, 2, 3, 4});
@@ -164,6 +185,39 @@ TEST(OpsTest, BatchMatMul4D) {
   EXPECT_EQ(out(1, 1, 0, 0), 2238);
   EXPECT_EQ(out(1, 1, 1, 0), 2470);
   EXPECT_EQ(out(1, 1, 2, 0), 2702);
+}
+
+
+TEST(OpsTest, BatchMatMulAdd4D) {
+  Arena arena(1024);
+  Tensor<float> a = make_tensor<float>(arena, {2, 2, 3, 4});
+  set_slice<float>(a(0, 0, 0, 0), {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12});
+  set_slice<float>(a(0, 1, 0, 0), {13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24});
+  set_slice<float>(a(1, 0, 0, 0), {25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36});
+  set_slice<float>(a(1, 1, 0, 0), {37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48});
+  Tensor<float> b = make_tensor<float>(arena, {2, 2, 4, 1});
+  set_slice<float>(b(0, 0, 0, 0), {1, 2, 3, 4});
+  set_slice<float>(b(0, 1, 0, 0), {5, 6, 7, 8});
+  set_slice<float>(b(1, 0, 0, 0), {9, 10, 11, 12});
+  set_slice<float>(b(1, 1, 0, 0), {13, 14, 15, 16});
+  Tensor<float> out = make_tensor<float>(arena, {2, 2, 3, 1});
+  set_slice<float>(out(0, 0, 0, 0), {1, 2, 3});
+  set_slice<float>(out(0, 1, 0, 0), {4, 5, 6});
+  set_slice<float>(out(1, 0, 0, 0), {7, 8, 9});
+  set_slice<float>(out(1, 1, 0, 0), {10, 11, 12});
+  bmm_add(a, b, out);
+  EXPECT_EQ(out(0, 0, 0, 0), 31);
+  EXPECT_EQ(out(0, 0, 1, 0), 72);
+  EXPECT_EQ(out(0, 0, 2, 0), 113);
+  EXPECT_EQ(out(0, 1, 0, 0), 386);
+  EXPECT_EQ(out(0, 1, 1, 0), 491);
+  EXPECT_EQ(out(0, 1, 2, 0), 596);
+  EXPECT_EQ(out(1, 0, 0, 0), 1125);
+  EXPECT_EQ(out(1, 0, 1, 0), 1294);
+  EXPECT_EQ(out(1, 0, 2, 0), 1463);
+  EXPECT_EQ(out(1, 1, 0, 0), 2248);
+  EXPECT_EQ(out(1, 1, 1, 0), 2481);
+  EXPECT_EQ(out(1, 1, 2, 0), 2714);
 }
 
 
