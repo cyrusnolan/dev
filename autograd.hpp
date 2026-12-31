@@ -66,6 +66,10 @@ struct Tape {
   Tape(Arena& arena, std::size_t capacity) : arena_{arena}, capacity_{capacity} {
     entry_ = arena_.alloc<Entry<T>>(capacity_);
   }
+  Tape(const Tape&) = delete;
+  Tape& operator=(const Tape&) = delete;
+  Tape(Tape&& other) noexcept = delete;
+  Tape& operator=(Tape&& other) noexcept = delete;
 
   void record(const Entry<T>& entry) {
     if (index_ < capacity_) {

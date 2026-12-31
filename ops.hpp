@@ -335,6 +335,11 @@ T cross_entropy(const Tensor<T>& logits, const Tensor<int32_t>& targets) {
   assert(targets.shape_[0] == R);
   T loss = 0;
   for (std::size_t r = 0; r < R; ++r) {
+    int32_t target = targets(r);
+    if (target < 0 || static_cast<std::size_t>(target) >= C) {
+      fprintf(stderr, "Target %d in row %zu is out of range for %zu classes\n", target, r, C);
+      std::abort();
+    }
     T max = logits(r, 0);
     for (std::size_t c = 1; c < C; ++c) {
       if (logits(r, c) > max) {
