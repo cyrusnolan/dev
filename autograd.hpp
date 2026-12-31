@@ -31,7 +31,6 @@ struct Variable {
 template <typename T>
 Variable<T>* make_variable(Arena& arena, const std::size_t* dims, std::size_t ndim) {
   Variable<T>* variable = arena.alloc<Variable<T>>(1);
-  assert(variable != nullptr);
   *variable = Variable<T>{};
   variable->value = make_tensor<T>(arena, dims, ndim);
   variable->grad = zeros<T>(arena, dims, ndim);
@@ -66,37 +65,41 @@ struct Tape {
 
   Tape(Arena& arena, std::size_t capacity) : arena_{arena}, capacity_{capacity} {
     entry_ = arena_.alloc<Entry<T>>(capacity_);
-    assert(entry_ != nullptr);
+  }
+
+  void record(const Entry<T>& entry) {
+    if (index_ < capacity_) {
+      entry_[index_++] = entry;
+    } else {
+      fprintf(stderr, "Could not create entry, tape at full capacity with %zu entries.\n", capacity_);
+      std::abort();
+    }
   }
 
   void reset() {
     arena_.reset();
     entry_ = arena_.alloc<Entry<T>>(capacity_);
-    assert(entry_ != nullptr);
     index_ = 0;
   }
 
   Variable<T>* add(Variable<T>* a, Variable<T>* b) {
     Variable<T>* out = make_variable<T>(arena_, a->value.shape_, a->value.ndim_);
     ::add(a->value, b->value, out->value);
-    assert(index_ < capacity_);
-    entry_[index_++] = Entry<T>{Op::Add, a, b, out};
+    record(Entry<T>{Op::Add, a, b, out});
     return out;
   }
 
   Variable<T>* mul(Variable<T>* a, Variable<T>* b) {
     Variable<T>* out = make_variable<T>(arena_, a->value.shape_, a->value.ndim_);
     ::mul(a->value, b->value, out->value);
-    assert(index_ < capacity_);
-    entry_[index_++] = Entry<T>{Op::Mul, a, b, out};
+    record(Entry<T>{Op::Mul, a, b, out});
     return out;
   }
 
   Variable<T>* sum(Variable<T>* a) {
     Variable<T>* out = make_variable<T>(arena_, {1});
     ::sum(a->value, out->value);
-    assert(index_ < capacity_);
-    entry_[index_++] = Entry<T>{Op::Sum, a, nullptr, out};
+    record(Entry<T>{Op::Sum, a, nullptr, out});
     return out;
   }
 
@@ -105,38 +108,33 @@ struct Tape {
     assert(b->value.ndim_ == 2);
     Variable<T>* out = make_variable<T>(arena_, {a->value.shape_[0], b->value.shape_[1]});
     ::matmul(a->value, b->value, out->value);
-    assert(index_ < capacity_);
-    entry_[index_++] = Entry<T>{Op::MatMul, a, b, out};
+    record(Entry<T>{Op::MatMul, a, b, out});
     return out;
   }
 
   Variable<T>* relu(Variable<T>* a) {
     Variable<T>* out = make_variable<T>(arena_, a->value.shape_, a->value.ndim_);
     ::relu(a->value, out->value);
-    assert(index_ < capacity_);
-    entry_[index_++] = Entry<T>{Op::Relu, a, nullptr, out};
+    record(Entry<T>{Op::Relu, a, nullptr, out});
     return out;
   }
 
   Variable<T>* add_bias(Variable<T>* a, Variable<T>* bias) {
     Variable<T>* out = make_variable<T>(arena_, a->value.shape_, a->value.ndim_);
     ::add_bias(a->value, bias->value, out->value);
-    assert(index_ < capacity_);
-    entry_[index_++] = Entry<T>{Op::Bias, a, bias, out};
+    record(Entry<T>{Op::Bias, a, bias, out});
     return out;
   }
 
   Variable<T>* scale(Variable<T>* a, T scalar) {
     Variable<T>* out = make_variable<T>(arena_, a->value.shape_, a->value.ndim_);
     ::scale(a->value, scalar, out->value);
-    assert(index_ < capacity_);
-    entry_[index_++] = Entry<T>{Op::Scale, a, nullptr, out, scalar};
+    record(Entry<T>{Op::Scale, a, nullptr, out, scalar});
     return out;
   }
 
   Variable<T>* reshape(Variable<T>* a, std::initializer_list<std::size_t> dims) {
     Variable<T>* out = arena_.alloc<Variable<T>>(1);
-    assert(out != nullptr);
     out->value = a->value.reshape(dims);
     out->grad = a->grad.reshape(dims);
     return out;
@@ -144,7 +142,6 @@ struct Tape {
 
   Variable<T>* transpose(Variable<T>* a, std::size_t dim_a, std::size_t dim_b) {
     Variable<T>* out = arena_.alloc<Variable<T>>(1);
-    assert(out != nullptr);
     out->value = a->value.transpose(dim_a, dim_b);
     out->grad = a->grad.transpose(dim_a, dim_b);
     return out;
@@ -160,40 +157,35 @@ struct Tape {
     dims[N - 1] = b->value.shape_[N - 1];
     Variable<T>* out = make_variable<T>(arena_, dims, N);
     ::bmm(a->value, b->value, out->value);
-    assert(index_ < capacity_);
-    entry_[index_++] = Entry<T>{Op::BatchMatMul, a, b, out};
+    record(Entry<T>{Op::BatchMatMul, a, b, out});
     return out;
   }
 
   Variable<T>* copy(Variable<T>* a) {
     Variable<T>* out = make_variable<T>(arena_, a->value.shape_, a->value.ndim_);
     ::copy(a->value, out->value);
-    assert(index_ < capacity_);
-    entry_[index_++] = Entry<T>{Op::Copy, a, nullptr, out};
+    record(Entry<T>{Op::Copy, a, nullptr, out});
     return out;
   }
 
   Variable<T>* softmax(Variable<T>* a) {
     Variable<T>* out = make_variable<T>(arena_, a->value.shape_, a->value.ndim_);
     ::softmax(a->value, out->value);
-    assert(index_ < capacity_);
-    entry_[index_++] = Entry<T>{Op::Softmax, a, nullptr, out};
+    record(Entry<T>{Op::Softmax, a, nullptr, out});
     return out;
   }
 
   Variable<T>* cross_entropy(Variable<T>* a, const Tensor<int32_t>* targets) {
     Variable<T>* out = make_variable<T>(arena_, {1});
     out->value(0) = ::cross_entropy(a->value, *targets);
-    assert(index_ < capacity_);
-    entry_[index_++] = Entry<T>{Op::CrossEntropy, a, nullptr, out, 1, targets};
+    record(Entry<T>{Op::CrossEntropy, a, nullptr, out, 1, targets});
     return out;
   }
 
   Variable<T>* layernorm(Variable<T>* a, Variable<T>* gain, Variable<T>* bias, T eps) {
     Variable<T>* out = make_variable<T>(arena_, a->value.shape_, a->value.ndim_);
     ::layernorm(a->value, gain->value, bias->value, eps, out->value);
-    assert(index_ < capacity_);
-    entry_[index_++] = Entry<T>{Op::Layernorm, a, gain, out, eps, nullptr, bias};
+    record(Entry<T>{Op::Layernorm, a, gain, out, eps, nullptr, bias});
     return out;
   }
 

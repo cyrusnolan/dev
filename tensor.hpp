@@ -141,7 +141,6 @@ Tensor<T> make_tensor(Arena& arena, const std::size_t* dims, std::size_t ndim) {
     tensor.stride_[i - 1] = tensor.stride_[i] * tensor.shape_[i];
   }
   tensor.data_ = arena.alloc<T>(tensor.numel());
-  assert(tensor.data_ != nullptr);
   return tensor;
 }
 

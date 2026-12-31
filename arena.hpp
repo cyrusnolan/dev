@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstdio>
 
 
 class Arena {
@@ -11,7 +12,10 @@ class Arena {
     capacity_ = (capacity + 63) & ~std::size_t(63);
     assert(capacity_ != 0);
     base_ = static_cast<uint8_t*>(std::aligned_alloc(64, capacity_));
-    assert(base_ != nullptr);
+    if (base_ == nullptr) {
+      fprintf(stderr, "Error creating arena with capacity %zu bytes\n", capacity_);
+      std::abort();
+    }
   }
   ~Arena() { std::free(base_); }
   Arena(const Arena&) = delete;
@@ -27,7 +31,13 @@ class Arena {
     std::size_t aligned = (offset_ + align - 1) & ~(align - 1);
     std::size_t bytes = count * sizeof(T);
     if (aligned + bytes > capacity_) {
-      return nullptr;
+      fprintf(stderr,
+              "Requested too many bytes in arena.\n"
+              "Requested: %zu bytes\n"
+              "Used:      %zu bytes\n"
+              "Capacity:  %zu bytes\n",
+              bytes, aligned, capacity_);
+      std::abort();
     } else {
       offset_ = aligned + bytes;
       return reinterpret_cast<T*>(base_ + aligned);

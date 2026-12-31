@@ -61,9 +61,6 @@ TEST(ArenaTest, SaveRestore) {
 
 TEST(ArenaTest, OutOfCapacity) {
   Arena arena(128);
-  arena.alloc<uint8_t>(64);
-  std::size_t checkpoint = arena.save();
-  EXPECT_EQ(arena.alloc<uint8_t>(100), nullptr);
-  EXPECT_EQ(arena.save(), checkpoint);
+  EXPECT_DEATH(arena.alloc<uint8_t>(200), "Requested too many bytes");
 }
 

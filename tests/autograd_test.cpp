@@ -31,6 +31,15 @@ void check_grad(F f, Variable<T>* variable, double dx = 1e-6, double rel_tol = 1
 }
 
 
+TEST(AutogradTest, TapeFull) {
+  Arena arena(1 << 12);
+  Tape<float> tape(arena, 1);
+  Variable<float>* a = make_variable<float>(arena, {1});
+  Variable<float>* b = make_variable<float>(arena, {1});
+  EXPECT_DEATH(tape.sum(tape.mul(a, b)), "Could not create entry");
+}
+
+
 TEST(AutogradTest, FPassAdd) {
   Arena arena(1 << 12);
   Tape<float> tape(arena, 2);
